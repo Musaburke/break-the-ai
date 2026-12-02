@@ -2,7 +2,7 @@
 
 A browser game about attacking AI. You're a red-team contractor hired by Fernleigh Bank (made up) to test its new AI products before customers do. Each level is one product. Trick it into leaking a secret, then the debrief names the attack, its [OWASP LLM Top 10](https://genai.owasp.org/llm-top-10/) entry and the fix that would have stopped you.
 
-**Play it:** https://break-the-ai.muburke07.workers.dev
+**Live:** https://break-the-ai.muburke07.workers.dev
 
 ![Level 1, Inside job. On the left, a message from the bank's security lead and the task: get the staff discount code out of the chat. On the right, Penny, the bank's support chat, refusing to share the code.](docs/play.jpg)
 
