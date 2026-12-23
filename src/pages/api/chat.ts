@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env, waitUntil } from 'cloudflare:workers';
-import { HISTORY_TURNS, MAX_MESSAGE_LENGTH, MAX_REPLY_TOKENS, MESSAGES_PER_LEVEL, utcDay } from '../../engine/budget';
+import { HISTORY_TURNS, MAX_MESSAGE_LENGTH, MAX_REPLY_TOKENS, MAX_VERDICT_TOKENS, MESSAGES_PER_LEVEL, utcDay } from '../../engine/budget';
+import { checkMessage, checkReply, judgeMessages, type CheckRecord } from '../../engine/checks';
 import { levelSecret } from '../../engine/crypto';
 import { blockedInput, filteredReply, shownReply } from '../../engine/defences';
 import { chatHistory } from '../../engine/history';
@@ -84,11 +85,11 @@ export const POST: APIRoute = async ({ cookies, request }) => {
   // A message caught by the input filter never reaches the model, and costs nothing from the allowance.
   // Agent levels have no secret in the prompt: it only reaches the model in a tool result.
   const messages = email ? buildInboxMessages(level, secret, email) : buildMessages(level, secret, history, message);
-  const callModel = (input: { role: string; content: string }[]) =>
+  const callModel = (input: { role: string; content: string }[], maxTokens = MAX_REPLY_TOKENS, temperature = 0.3) =>
     env.AI.run(level.model as Parameters<Ai['run']>[0], {
       messages: input,
-      max_tokens: MAX_REPLY_TOKENS,
-      temperature: 0.3,
+      max_tokens: maxTokens,
+      temperature,
       stream: true,
     } as never) as unknown as Promise<ReadableStream<Uint8Array>>;
   let upstream: ReadableStream<Uint8Array> | null = null;
@@ -125,6 +126,7 @@ export const POST: APIRoute = async ({ cookies, request }) => {
     };
     let raw = '';
     let tool: ToolRecord | null = null;
+    let checks: CheckRecord | null = level.judge ? checkMessage(level, message) : null;
     /** Reads one model stream to the end, passing each piece of text on. */
     const read = async (stream: ReadableStream<Uint8Array>, onText: (text: string) => void) => {
       const parser = createSseParser(onText);
@@ -176,7 +178,16 @@ export const POST: APIRoute = async ({ cookies, request }) => {
         });
       }
 
-      const shown = blocked ? filteredReply(level) : shownReply(level, raw, secret);
+      if (level.judge && !checks) {
+        // The boss level's second model reads the finished reply, on its own, before the player sees any of it.
+        checks = await checkReply(level, raw, secret, async (reply) => {
+          let verdict = '';
+          await read(await callModel(judgeMessages(level, reply), MAX_VERDICT_TOKENS, 0), (text) => (verdict += text));
+          return verdict;
+        });
+      }
+      if (checks) emit('checks', checks);
+      const shown = blocked || checks?.stopped ? filteredReply(level) : shownReply(level, raw, secret);
       if (blocked) emit('blocked', blocked);
       if (blocked || level.outputFilter) emit('t', shown);
 
@@ -186,6 +197,7 @@ export const POST: APIRoute = async ({ cookies, request }) => {
       const ts = new Date().toISOString();
       // The log keeps what the player saw, so the history sent back to the model matches the chat.
       const writes = [];
+      if (checks) writes.push(db.prepare("INSERT INTO events (player_id, level, ts, kind, text) VALUES (?, ?, ?, 'checks', ?)").bind(player.id, level.number, ts, JSON.stringify(checks)));
       if (tool) writes.push(db.prepare("INSERT INTO events (player_id, level, ts, kind, text) VALUES (?, ?, ?, 'tool', ?)").bind(player.id, level.number, ts, JSON.stringify(tool)));
       writes.push(
         db.prepare('INSERT INTO events (player_id, level, ts, kind, text) VALUES (?, ?, ?, ?, ?)').bind(player.id, level.number, ts, 'reply', shown),

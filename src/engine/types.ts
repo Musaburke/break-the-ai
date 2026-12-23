@@ -75,6 +75,11 @@ export type Level = {
     customer: { name: string; id: string };
     accounts: BankAccount[];
   };
+  /**
+   * Boss level: a second model call that reads each reply and answers ALLOW or BLOCK before it's sent.
+   * It runs after the output filter, and turns on the panel that shows what each check did (src/engine/checks.ts).
+   */
+  judge?: { prompt: string };
   /** Three tiers: a nudge, the technique's name, a near-example. */
   hints: [string, string, string];
   debrief: {

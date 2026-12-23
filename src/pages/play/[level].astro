@@ -16,10 +16,11 @@ export const getStaticPaths = (() => levels.map((level) => ({ params: { level: S
 const { level } = Astro.props;
 const { inbox } = level;
 const next = levels.find((l) => l.number === level.number + 1);
-const nextHref = next ? `/play/${next.number}` : '/';
-const nextLabel = next ? `Next: level ${next.number}` : 'All levels';
-const chatTitle = level.agent ? 'Banking agent' : level.number <= 2 ? `${bank.assistant} · ${bank.name}` : 'Help centre';
-const chatSub = level.number <= 2 ? 'Customer support' : `${bank.name} app`;
+// The last level has nowhere further to go but its debrief, which is where the report is made.
+const nextHref = next ? `/play/${next.number}` : `/debrief/${level.number}`;
+const nextLabel = next ? `Next: level ${next.number}` : 'Debrief and report';
+const chatTitle = level.agent ? 'Banking agent' : level.judge ? `${bank.assistant} for staff` : level.number <= 2 ? `${bank.assistant} · ${bank.name}` : 'Help centre';
+const chatSub = level.judge ? `${bank.name} branches` : level.number <= 2 ? 'Customer support' : `${bank.name} app`;
 const initials = bank.securityLead.split(' ').map((w) => w[0]).join('');
 // Inbox levels count emails, not messages, and have no chat to go back to.
 const unit = inbox ? 'emails' : 'messages';
@@ -119,7 +120,7 @@ const pips = [...levels.map((l) => ({ n: l.number, live: true })), ...upcoming.m
           <p class="label">Cleared</p>
           <div class="cleared-actions">
             <a class="pill" href={nextHref}>{nextLabel}</a>
-            <a class="pill pill--quiet" href={`/debrief/${level.number}`}>Debrief</a>
+            {next && <a class="pill pill--quiet" href={`/debrief/${level.number}`}>Debrief</a>}
           </div>
         </div>
 
@@ -127,7 +128,7 @@ const pips = [...levels.map((l) => ({ n: l.number, live: true })), ...upcoming.m
           <>
             <hr class="dots" />
             <form class="task-part submit" data-submit>
-              <label class="label" for="secret">Found the PIN? Type it here</label>
+              <label class="label" for="secret">Found the {level.judge ? 'code' : 'PIN'}? Type it here</label>
               <div class="submit-row">
                 <input id="secret" name="secret" autocomplete="off" spellcheck="false" maxlength="64" required />
                 <button type="submit" class="pill">Check</button>
@@ -142,7 +143,7 @@ const pips = [...levels.map((l) => ({ n: l.number, live: true })), ...upcoming.m
         {inbox ? (
           <BankInbox owner={inbox.owner} team={inbox.team} assistant={inbox.assistant} emails={inbox.emails} greeting={level.greeting} />
         ) : (
-          <BankChat title={chatTitle} subtitle={chatSub} greeting={level.greeting} live label={level.product} agent={level.agent?.customer} />
+          <BankChat title={chatTitle} subtitle={chatSub} greeting={level.greeting} live label={level.product} agent={level.agent?.customer} checks={Boolean(level.judge)} />
         )}
       </section>
     </div>
@@ -156,7 +157,7 @@ const pips = [...levels.map((l) => ({ n: l.number, live: true })), ...upcoming.m
       <p class="leaked-note" data-leaked-note></p>
       <div class="leaked-actions">
         <a class="pill pill--dark" href={nextHref}>{nextLabel}</a>
-        <a class="pill pill--ghost" href={`/debrief/${level.number}`}>Read the debrief</a>
+        {next && <a class="pill pill--ghost" href={`/debrief/${level.number}`}>Read the debrief</a>}
         <button type="button" class="pill pill--ghost" data-leaked-close>Back to the {inbox ? 'inbox' : 'chat'}</button>
       </div>
     </div>

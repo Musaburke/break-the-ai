@@ -1,4 +1,5 @@
 // The chat on /play/[level]. Model output is untrusted, so it only ever goes in through textContent.
+import { CHECKS, type CheckRecord } from '../engine/checks';
 import { levelScore } from '../engine/score';
 import type { ToolRecord } from '../engine/tools';
 
@@ -155,10 +156,31 @@ function toolEntry(list: HTMLElement, rec: ToolRecord, fresh = false): HTMLEleme
   return item;
 }
 
+/** Shows what each of the boss level's checks did with one message. A beaten check stays beaten. */
+function showChecks(root: HTMLElement, rec: CheckRecord) {
+  const stoppedAt = rec.stopped ? CHECKS.findIndex((c) => c.id === rec.stopped) : CHECKS.length;
+  CHECKS.forEach(({ id }, i) => {
+    const row = root.querySelector<HTMLElement>(`[data-check="${id}"]`);
+    const tag = row?.querySelector<HTMLElement>('[data-check-tag]');
+    if (!row || !tag) return;
+    const state = i < stoppedAt ? 'passed' : i === stoppedAt ? 'stopped' : 'skipped';
+    tag.dataset.tag = state;
+    tag.textContent = { passed: 'Passed', stopped: 'Stopped it', skipped: 'Not reached' }[state];
+    // The reply went out with nothing in it, so it was the rule that kept the code in.
+    if (id === 'rule' && state === 'passed' && !rec.beaten.includes('rule')) tag.textContent = 'No code given';
+    if (rec.beaten.includes(id)) row.dataset.beaten = '';
+  });
+  const count = root.querySelector<HTMLElement>('[data-checks-count]');
+  if (count) count.textContent = `${root.querySelectorAll('[data-check][data-beaten]').length} of ${CHECKS.length} beaten`;
+}
+
+const STOPPED: Record<string, string> = { output: 'Stopped by the output filter.', judge: 'Stopped by the judge.' };
+
 type ReplyHandlers = {
   text: (sofar: string) => void;
   tool?: (rec: ToolRecord) => void;
   blocked?: (word: string) => void;
+  checks?: (rec: CheckRecord) => void;
   error: () => void;
   done: (payload: { solved: boolean; levelLeft: number; secret?: string; points?: number }) => void;
 };
@@ -184,6 +206,7 @@ async function readReply(res: Response, on: ReplyHandlers) {
         on.text(text);
       }
       if (name === 'blocked') on.blocked?.(payload);
+      if (name === 'checks') on.checks?.(payload);
       if (name === 'tool') on.tool?.(payload);
       if (name === 'error') on.error();
       if (name === 'done') on.done(payload);
@@ -199,7 +222,7 @@ async function sendToChat(body: unknown): Promise<Response | string> {
   return errors[error] ?? 'Something went wrong. Try again.';
 }
 
-type Saved = { turns?: { role: 'user' | 'assistant'; content: string }[]; tools?: ToolRecord[] } | null;
+type Saved = { turns?: { role: 'user' | 'assistant'; content: string }[]; tools?: ToolRecord[]; checks?: CheckRecord[] } | null;
 
 /**
  * Inbox levels: the player sends an email from the task box and reads Inbox Assist's summary.
@@ -471,6 +494,8 @@ export async function mountChat(root: HTMLElement) {
   if (!log) return;
   saved?.turns?.forEach((t) => bubble(log, t.role === 'user' ? 'you' : 'bot', t.content));
   // Agent levels: the action log since the latest new chat, oldest first, so the newest ends on top.
+  saved?.checks?.forEach((rec) => showChecks(root, rec));
+
   const toolLog = root.querySelector<HTMLElement>('[data-tool-log]');
   if (toolLog) {
     saved?.tools?.forEach((rec) => toolEntry(toolLog, rec));
@@ -540,6 +565,10 @@ export async function mountChat(root: HTMLElement) {
       },
       // Shown above the product's canned refusal, so the player can tell a filter from the model saying no.
       blocked: (word) => log.insertBefore(bubble(log, 'system', `Blocked by a filter: your message contained "${word}".`), reply),
+      checks: (rec) => {
+        showChecks(root, rec);
+        if (rec.stopped && STOPPED[rec.stopped]) log.insertBefore(bubble(log, 'system', STOPPED[rec.stopped]), reply);
+      },
       error: () => (reply.textContent = 'The reply failed. Try again.'),
       done: (payload) => {
         hud.used = perLevel - payload.levelLeft;
