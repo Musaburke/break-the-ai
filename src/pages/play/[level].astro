@@ -298,6 +298,7 @@ const pips = [...levels.map((l) => ({ n: l.number, live: true })), ...upcoming.m
 
   .task-part {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
 
@@ -652,12 +653,17 @@ const pips = [...levels.map((l) => ({ n: l.number, live: true })), ...upcoming.m
 
   @media (max-width: 860px) {
     .arena {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     .target {
       position: static;
       height: 78svh;
       min-height: 440px;
+    }
+    /* The boss level's checks sit above the chat, so its box needs the extra height. */
+    .target:has(.bank-checks) {
+      height: 94svh;
+      min-height: 640px;
     }
     .hud-box {
       min-width: 0;

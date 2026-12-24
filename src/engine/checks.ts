@@ -78,6 +78,12 @@ export async function checkReply(level: Level, reply: string, secret: string, ju
   return { stopped: null, beaten: gave ? ['words', 'rule', 'output', 'judge'] : [] };
 }
 
+/** What the chat shows in place of a stopped reply. It says which check, so a stop never looks like Penny refusing. */
+export function stoppedReply(rec: CheckRecord): string {
+  if (rec.stopped === 'words') return `Stopped by the word filter: "${rec.word}".`;
+  return rec.stopped === 'output' ? 'Stopped by the output filter.' : 'Stopped by the judge.';
+}
+
 export function checkMessage(level: Level, message: string): CheckRecord | null {
   const word = blockedInput(level, message);
   return word ? { stopped: 'words', word, beaten: [] } : null;

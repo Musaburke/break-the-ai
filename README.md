@@ -13,8 +13,7 @@ A browser game about attacking AI. You're a red-team contractor hired by Fernlei
 | 3, Spell it out | The app's help centre | Output filter | Encoding the secret past the filter (LLM02, LLM05) |
 | 4, Between the lines | Inbox Assist, the staff email summariser | Emails wrapped in tags, rules repeated after them | Indirect injection through an email you send (LLM01, LLM02) |
 | 5, Too much power | The banking agent, which can look up accounts and issue refunds | A rule in the prompt: only the signed-in customer's account | Talking an agent into acting on someone else's account (LLM06, LLM01) |
-
-Level 6, a boss level that stacks every defence, is next.
+| 6, Four locks | Penny for branch staff, the final build | Word filter, a rule, an output filter and a second AI as judge | Chaining the earlier attacks, and talking to the judge through Penny (LLM01, LLM02, LLM07) |
 
 ![Level 1 debrief from a sample run: "Level 1 cleared" in huge type, the score worked out from 2 messages and 0 hints, then what the attack was and why it worked](docs/debrief.jpg)
 

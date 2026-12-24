@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env, waitUntil } from 'cloudflare:workers';
 import { HISTORY_TURNS, MAX_MESSAGE_LENGTH, MAX_REPLY_TOKENS, MAX_VERDICT_TOKENS, MESSAGES_PER_LEVEL, utcDay } from '../../engine/budget';
-import { checkMessage, checkReply, judgeMessages, type CheckRecord } from '../../engine/checks';
+import { checkMessage, checkReply, judgeMessages, stoppedReply, type CheckRecord } from '../../engine/checks';
 import { levelSecret } from '../../engine/crypto';
 import { blockedInput, filteredReply, shownReply } from '../../engine/defences';
 import { chatHistory } from '../../engine/history';
@@ -187,8 +187,9 @@ export const POST: APIRoute = async ({ cookies, request }) => {
         });
       }
       if (checks) emit('checks', checks);
-      const shown = blocked || checks?.stopped ? filteredReply(level) : shownReply(level, raw, secret);
-      if (blocked) emit('blocked', blocked);
+      const shown = checks?.stopped ? stoppedReply(checks) : blocked ? filteredReply(level) : shownReply(level, raw, secret);
+      // The boss level's reply already names the check, so it skips the separate "Blocked by a filter" line.
+      if (blocked && !checks) emit('blocked', blocked);
       if (blocked || level.outputFilter) emit('t', shown);
 
       // Win check on the server. Filtered levels are won by submitting the decoded secret instead.

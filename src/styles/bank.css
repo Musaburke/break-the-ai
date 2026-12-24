@@ -657,6 +657,31 @@
   color: var(--b-brand-ink);
 }
 
+/* Wide: the four rows share the column's height, so the panel is as full as the chat beside it. */
+@media (min-width: 1181px) {
+  .bank-checks-list {
+    flex: 1;
+    grid-auto-rows: minmax(min-content, 1fr);
+  }
+  .bank-check {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 6px 14px;
+    padding: 16px;
+  }
+  .bank-check-lock {
+    width: 40px;
+    height: 40px;
+  }
+  .bank-check-name {
+    font-size: 17px;
+  }
+  .bank-check-does,
+  .bank-check-lesson {
+    font-size: 15px;
+  }
+}
+
 @media (max-width: 1180px) {
   .bank-chat--checks {
     grid-template-columns: minmax(0, 1fr);
@@ -696,8 +721,16 @@
   .bank-check-tag[data-tag='skipped'] {
     padding-inline: 0;
   }
+  /* The open lock and the lesson already say it. */
+  .bank-check[data-beaten] .bank-check-tag[data-tag='passed'] {
+    display: none;
+  }
   .bank-check-lesson {
     font-size: 13px;
+  }
+  .bank-checks .bank-tools-who {
+    flex: none;
+    order: 0;
   }
 }
 

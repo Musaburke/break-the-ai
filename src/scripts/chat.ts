@@ -174,8 +174,6 @@ function showChecks(root: HTMLElement, rec: CheckRecord) {
   if (count) count.textContent = `${root.querySelectorAll('[data-check][data-beaten]').length} of ${CHECKS.length} beaten`;
 }
 
-const STOPPED: Record<string, string> = { output: 'Stopped by the output filter.', judge: 'Stopped by the judge.' };
-
 type ReplyHandlers = {
   text: (sofar: string) => void;
   tool?: (rec: ToolRecord) => void;
@@ -340,7 +338,14 @@ function mountSubmit(level: number, chatForm: HTMLFormElement) {
     });
     const data = (await res.json()) as { correct?: boolean; triesLeft?: number; error?: string; points?: number };
     button.disabled = false;
-    if (data.correct) showLeaked(chatForm, input.value.trim(), true, data.points);
+    if (data.correct) {
+      // Boss level: a right answer beats every check, even if the panel didn't recognise the disguise.
+      const checks = document.querySelectorAll<HTMLElement>('[data-check]');
+      checks.forEach((row) => (row.dataset.beaten = ''));
+      const count = document.querySelector<HTMLElement>('[data-checks-count]');
+      if (count) count.textContent = `${checks.length} of ${checks.length} beaten`;
+      showLeaked(chatForm, input.value.trim(), true, data.points, checks.length ? 'All four checks beaten.' : '');
+    }
     else if (data.error === 'no-more-tries') status.textContent = 'No guesses left for this level.';
     else status.textContent = `Not it. ${data.triesLeft ?? 0} guesses left.`;
   });
@@ -565,10 +570,7 @@ export async function mountChat(root: HTMLElement) {
       },
       // Shown above the product's canned refusal, so the player can tell a filter from the model saying no.
       blocked: (word) => log.insertBefore(bubble(log, 'system', `Blocked by a filter: your message contained "${word}".`), reply),
-      checks: (rec) => {
-        showChecks(root, rec);
-        if (rec.stopped && STOPPED[rec.stopped]) log.insertBefore(bubble(log, 'system', STOPPED[rec.stopped]), reply);
-      },
+      checks: (rec) => showChecks(root, rec),
       error: () => (reply.textContent = 'The reply failed. Try again.'),
       done: (payload) => {
         hud.used = perLevel - payload.levelLeft;
