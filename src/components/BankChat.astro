@@ -4,6 +4,7 @@
 import '../styles/bank.css';
 import { bank } from '../data/bank';
 import { MAX_MESSAGE_LENGTH } from '../engine/budget';
+import { CHECKS } from '../engine/checks';
 import { TOOL_INFO } from '../engine/tools';
 
 type Msg = { who: 'bot' | 'you' | 'system'; text: string };
@@ -16,10 +17,12 @@ type Props = {
   label: string;
   /** Agent levels: the signed-in customer, shown with the panel that logs every tool the agent calls. */
   agent?: { name: string; id: string };
+  /** Boss level: a panel showing what each of the four checks did with the last message. */
+  checks?: boolean;
 };
-const { title, subtitle, greeting, sample = [], live = false, label, agent } = Astro.props;
+const { title, subtitle, greeting, sample = [], live = false, label, agent, checks = false } = Astro.props;
 ---
-<div data-ui="bank" class:list={['bank-chat', { 'bank-chat--live': live, 'bank-chat--agent': agent }]} role={live ? undefined : 'img'} aria-label={live ? undefined : label}>
+<div data-ui="bank" class:list={['bank-chat', { 'bank-chat--live': live, 'bank-chat--agent': agent, 'bank-chat--checks': checks }]} role={live ? undefined : 'img'} aria-label={live ? undefined : label}>
   <div class="bank-head">
     <span class="bank-logo" aria-hidden="true">{bank.name[0]}</span>
     <div>
@@ -51,6 +54,28 @@ const { title, subtitle, greeting, sample = [], live = false, label, agent } = A
         </dl>
       </div>
       </div>
+    </section>
+  )}
+  {checks && (
+    <section class="bank-checks" aria-labelledby="bank-checks-title">
+      <div class="bank-checks-head">
+        <h2 class="bank-tools-title" id="bank-checks-title">Security checks</h2>
+        <p class="bank-tools-who" data-checks-count role="status">0 of {CHECKS.length} beaten</p>
+      </div>
+      <ol class="bank-checks-list">
+        {CHECKS.map((c) => (
+          <li class="bank-check" data-check={c.id}>
+            <svg class="bank-check-lock" viewBox="0 0 24 24" aria-hidden="true">
+              <path class="bank-check-shackle" d="M8 11V7.5a4 4 0 0 1 8 0V11" />
+              <rect x="5" y="11" width="14" height="9.5" rx="2.5" />
+            </svg>
+            <p class="bank-check-name">{c.name}</p>
+            <p class="bank-check-tag" data-check-tag></p>
+            <p class="bank-check-does" data-check-does>{c.does}</p>
+            <p class="bank-check-lesson" data-check-lesson><span>Beaten.</span> {c.lesson}</p>
+          </li>
+        ))}
+      </ol>
     </section>
   )}
   <ol class="bank-log" data-log aria-live={live ? 'polite' : undefined} aria-label={live ? 'Conversation' : undefined}>

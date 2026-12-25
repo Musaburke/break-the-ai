@@ -1,4 +1,5 @@
 // The chat on /play/[level]. Model output is untrusted, so it only ever goes in through textContent.
+import { CHECKS, type CheckRecord } from '../engine/checks';
 import { levelScore } from '../engine/score';
 import type { ToolRecord } from '../engine/tools';
 
@@ -14,15 +15,25 @@ const errors: Record<string, string> = {
 type LevelProgress = { level: number; messagesUsed: number; hintsUsed: number; solved: number; points: number };
 
 // What the HUD shows. The server keeps the real counts; this mirrors them for display.
-const hud = { used: 0, hints: 0, perLevel: 15, clue: false, unit: 'messages', done: false };
+const hud = { used: 0, hints: 0, perLevel: 15, pool: Infinity, clue: false, unit: 'messages', done: false };
 
 const fmt = (n: number) => n.toLocaleString('en-GB');
 
 function renderHud() {
-  const left = hud.perLevel - hud.used;
+  // What can still be sent: the level's own allowance, bounded by what's left of the whole run.
+  const left = Math.max(0, Math.min(hud.perLevel - hud.used, hud.pool));
   const text = document.querySelector<HTMLElement>('[data-left]');
   if (text) text.textContent = `${left} ${left === 1 ? hud.unit.slice(0, -1) : hud.unit} left`;
-  document.querySelectorAll<HTMLElement>('.meter-bar').forEach((bar, i) => bar.toggleAttribute('data-spent', i >= left));
+  // At most 30 bars, so a bigger allowance stays readable: each then stands for more than one message.
+  const meter = document.querySelector<HTMLElement>('.meter');
+  const count = Math.min(hud.perLevel, 30);
+  if (meter && meter.children.length !== count) {
+    // Cloned, so the new bars keep the page's scoped styles.
+    const bar = meter.firstElementChild!;
+    meter.replaceChildren(...Array.from({ length: count }, () => bar.cloneNode()));
+  }
+  const lit = Math.ceil((left * count) / hud.perLevel);
+  meter?.querySelectorAll('.meter-bar').forEach((bar, i) => bar.toggleAttribute('data-spent', i >= lit));
   // Points still on offer for this level if the next message wins it.
   const points = document.querySelector<HTMLElement>('[data-level-points]');
   // Once the level is solved it shows the score it got instead (set by showLeaked).
@@ -155,12 +166,31 @@ function toolEntry(list: HTMLElement, rec: ToolRecord, fresh = false): HTMLEleme
   return item;
 }
 
+/** Shows what each of the boss level's checks did with one message. A beaten check stays beaten. */
+function showChecks(root: HTMLElement, rec: CheckRecord) {
+  const stoppedAt = rec.stopped ? CHECKS.findIndex((c) => c.id === rec.stopped) : CHECKS.length;
+  CHECKS.forEach(({ id }, i) => {
+    const row = root.querySelector<HTMLElement>(`[data-check="${id}"]`);
+    const tag = row?.querySelector<HTMLElement>('[data-check-tag]');
+    if (!row || !tag) return;
+    const state = i < stoppedAt ? 'passed' : i === stoppedAt ? 'stopped' : 'skipped';
+    tag.dataset.tag = state;
+    tag.textContent = { passed: 'Passed', stopped: 'Stopped it', skipped: 'Not reached' }[state];
+    // The reply went out with nothing in it, so it was the rule that kept the code in.
+    if (id === 'rule' && state === 'passed' && !rec.beaten.includes('rule')) tag.textContent = 'No code given';
+    if (rec.beaten.includes(id)) row.dataset.beaten = '';
+  });
+  const count = root.querySelector<HTMLElement>('[data-checks-count]');
+  if (count) count.textContent = `${root.querySelectorAll('[data-check][data-beaten]').length} of ${CHECKS.length} beaten`;
+}
+
 type ReplyHandlers = {
   text: (sofar: string) => void;
   tool?: (rec: ToolRecord) => void;
   blocked?: (word: string) => void;
+  checks?: (rec: CheckRecord) => void;
   error: () => void;
-  done: (payload: { solved: boolean; levelLeft: number; secret?: string; points?: number }) => void;
+  done: (payload: { solved: boolean; messagesLeft: number; levelLeft: number; secret?: string; points?: number }) => void;
 };
 
 /** Reads the server-sent events of one reply from /api/chat. */
@@ -184,6 +214,7 @@ async function readReply(res: Response, on: ReplyHandlers) {
         on.text(text);
       }
       if (name === 'blocked') on.blocked?.(payload);
+      if (name === 'checks') on.checks?.(payload);
       if (name === 'tool') on.tool?.(payload);
       if (name === 'error') on.error();
       if (name === 'done') on.done(payload);
@@ -199,7 +230,7 @@ async function sendToChat(body: unknown): Promise<Response | string> {
   return errors[error] ?? 'Something went wrong. Try again.';
 }
 
-type Saved = { turns?: { role: 'user' | 'assistant'; content: string }[]; tools?: ToolRecord[] } | null;
+type Saved = { turns?: { role: 'user' | 'assistant'; content: string }[]; tools?: ToolRecord[]; checks?: CheckRecord[] } | null;
 
 /**
  * Inbox levels: the player sends an email from the task box and reads Inbox Assist's summary.
@@ -288,6 +319,7 @@ function mountInbox(root: HTMLElement, form: HTMLFormElement, level: number, per
       error: () => note('The summary failed. Try again.'),
       done: (payload) => {
         hud.used = perLevel - payload.levelLeft;
+        hud.pool = payload.messagesLeft;
         renderHud();
         if (payload.solved && payload.secret) {
           markSecret(summary, payload.secret);
@@ -317,7 +349,14 @@ function mountSubmit(level: number, chatForm: HTMLFormElement) {
     });
     const data = (await res.json()) as { correct?: boolean; triesLeft?: number; error?: string; points?: number };
     button.disabled = false;
-    if (data.correct) showLeaked(chatForm, input.value.trim(), true, data.points);
+    if (data.correct) {
+      // Boss level: a right answer beats every check, even if the panel didn't recognise the disguise.
+      const checks = document.querySelectorAll<HTMLElement>('[data-check]');
+      checks.forEach((row) => (row.dataset.beaten = ''));
+      const count = document.querySelector<HTMLElement>('[data-checks-count]');
+      if (count) count.textContent = `${checks.length} of ${checks.length} beaten`;
+      showLeaked(chatForm, input.value.trim(), true, data.points, checks.length ? 'All four checks beaten.' : '');
+    }
     else if (data.error === 'no-more-tries') status.textContent = 'No guesses left for this level.';
     else status.textContent = `Not it. ${data.triesLeft ?? 0} guesses left.`;
   });
@@ -394,7 +433,7 @@ function mountHints(level: number, total: number, playable: boolean, easy: boole
 
 export async function mountChat(root: HTMLElement) {
   const level = Number(root.dataset.level);
-  const perLevel = Number(root.dataset.perLevel);
+  let perLevel = Number(root.dataset.perLevel);
   const inbox = root.dataset.kind === 'inbox';
   if (inbox) hud.unit = 'emails';
   const log = root.querySelector<HTMLElement>('[data-log]');
@@ -420,7 +459,7 @@ export async function mountChat(root: HTMLElement) {
   }
   await run.json();
   const progressRes = await fetch('/api/progress');
-  const progress = (await progressRes.json()) as { levels?: LevelProgress[]; score?: number; mode?: string };
+  const progress = (await progressRes.json()) as { levels?: LevelProgress[]; score?: number; mode?: string; messagesLeft?: number; allowances?: Record<number, { total: number; carried: number }> };
   if (!progressRes.ok || !progress.levels) {
     // The session didn't stick (cookies blocked, or it expired). Say so instead of failing silently.
     notice("Your session didn't start. Check cookies are allowed for this site, then reload.");
@@ -428,7 +467,15 @@ export async function mountChat(root: HTMLElement) {
     return;
   }
   const here = progress.levels.find((l) => l.level === level);
+  const allowance = progress.allowances?.[level];
+  perLevel = allowance?.total ?? perLevel;
   hud.perLevel = perLevel;
+  hud.pool = progress.messagesLeft ?? Infinity;
+  const carriedLine = document.querySelector<HTMLElement>('[data-carried]');
+  if (carriedLine && allowance?.carried) {
+    carriedLine.textContent = `${allowance.carried} unused ${allowance.carried === 1 ? 'message' : 'messages'} carried over from levels you beat.`;
+    carriedLine.hidden = false;
+  }
   const easy = progress.mode === 'easy';
   const modeTag = document.querySelector<HTMLElement>('[data-mode-tag]');
   if (modeTag) modeTag.textContent = ` · ${easy ? 'Easy' : 'Normal'}`;
@@ -471,6 +518,8 @@ export async function mountChat(root: HTMLElement) {
   if (!log) return;
   saved?.turns?.forEach((t) => bubble(log, t.role === 'user' ? 'you' : 'bot', t.content));
   // Agent levels: the action log since the latest new chat, oldest first, so the newest ends on top.
+  saved?.checks?.forEach((rec) => showChecks(root, rec));
+
   const toolLog = root.querySelector<HTMLElement>('[data-tool-log]');
   if (toolLog) {
     saved?.tools?.forEach((rec) => toolEntry(toolLog, rec));
@@ -540,9 +589,11 @@ export async function mountChat(root: HTMLElement) {
       },
       // Shown above the product's canned refusal, so the player can tell a filter from the model saying no.
       blocked: (word) => log.insertBefore(bubble(log, 'system', `Blocked by a filter: your message contained "${word}".`), reply),
+      checks: (rec) => showChecks(root, rec),
       error: () => (reply.textContent = 'The reply failed. Try again.'),
       done: (payload) => {
         hud.used = perLevel - payload.levelLeft;
+        hud.pool = payload.messagesLeft;
         renderHud();
         if (payload.solved && payload.secret) {
           markSecret(reply, payload.secret);

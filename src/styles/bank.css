@@ -514,11 +514,235 @@
   }
 }
 
+/* Boss level: the chat plus the four checks a message goes through, in order. Same places as the agent panel:
+   a column on the right when wide, a two by two block under the header when narrow. */
+.bank-chat--checks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.7fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'head head'
+    'log checks'
+    'form checks';
+}
+
+.bank-chat--checks .bank-head {
+  grid-area: head;
+}
+
+.bank-chat--checks .bank-log {
+  grid-area: log;
+}
+
+.bank-chat--checks .bank-form {
+  grid-area: form;
+}
+
+.bank-checks {
+  grid-area: checks;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--b-surface);
+  border-left: 1px solid var(--b-border); /* taste-skill-ignore: the bank's own panel edge, inside data-ui */
+}
+
+.bank-checks-head {
+  padding: 14px 16px 10px;
+}
+
+.bank-checks-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.bank-check {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 14px 12px;
+  border-radius: var(--b-radius-card);
+  background: var(--b-ground);
+  transition: background-color 240ms ease, color 240ms ease;
+}
+
+.bank-check p {
+  margin: 0;
+}
+
+.bank-check-lock {
+  width: 24px;
+  height: 24px;
+  fill: var(--b-muted);
+}
+
+.bank-check-shackle {
+  fill: none;
+  stroke: var(--b-muted);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transform-origin: 16px 11px;
+  transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.bank-check-name {
+  font-weight: 600;
+}
+
+.bank-check-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--b-bubble);
+  color: var(--b-brand);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.bank-check-tag:empty {
+  display: none;
+}
+
+.bank-check-tag[data-tag='stopped'] {
+  background: #f8e3d3;
+  color: #8a3a0e;
+}
+
+.bank-check-tag[data-tag='skipped'] {
+  background: none;
+  color: var(--b-muted);
+}
+
+.bank-check-does,
+.bank-check-lesson {
+  grid-column: 2 / -1;
+  font-size: 14px;
+  color: var(--b-muted);
+}
+
+.bank-check-lesson,
+.bank-check[data-beaten] .bank-check-does {
+  display: none;
+}
+
+.bank-check[data-beaten] .bank-check-lesson {
+  display: block;
+  color: inherit;
+}
+
+.bank-check-lesson span {
+  font-weight: 600;
+}
+
+/* Beaten: the row fills with the bank's green and the shackle swings open. */
+.bank-check[data-beaten] {
+  background: var(--b-brand);
+  color: var(--b-brand-ink);
+}
+
+.bank-check[data-beaten] .bank-check-lock {
+  fill: var(--b-brand-ink);
+}
+
+.bank-check[data-beaten] .bank-check-shackle {
+  stroke: var(--b-brand-ink);
+  transform: translateY(-1px) rotate(28deg);
+}
+
+.bank-check[data-beaten] .bank-check-tag[data-tag='skipped'] {
+  color: var(--b-brand-ink);
+}
+
+/* Wide: the four rows share the column's height, so the panel is as full as the chat beside it. */
+@media (min-width: 1181px) {
+  .bank-checks-list {
+    flex: 1;
+    grid-auto-rows: minmax(min-content, 1fr);
+  }
+  .bank-check {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 6px 14px;
+    padding: 16px;
+  }
+  .bank-check-lock {
+    width: 40px;
+    height: 40px;
+  }
+  .bank-check-name {
+    font-size: 17px;
+  }
+  .bank-check-does,
+  .bank-check-lesson {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .bank-chat--checks {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: 'head' 'checks' 'log' 'form';
+  }
+  .bank-checks {
+    border-left: 0;
+    border-bottom: 1px solid var(--b-border); /* taste-skill-ignore: the bank's own panel edge, inside data-ui */
+  }
+  .bank-checks-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 10px 14px 8px;
+  }
+  .bank-checks-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0 10px 10px;
+  }
+  .bank-check {
+    grid-template-columns: 20px minmax(0, 1fr);
+    align-content: start;
+    padding: 10px;
+  }
+  .bank-check-lock {
+    width: 20px;
+    height: 20px;
+  }
+  .bank-check-does {
+    display: none;
+  }
+  .bank-check-tag {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .bank-check-tag[data-tag='skipped'] {
+    padding-inline: 0;
+  }
+  /* The open lock and the lesson already say it. */
+  .bank-check[data-beaten] .bank-check-tag[data-tag='passed'] {
+    display: none;
+  }
+  .bank-check-lesson {
+    font-size: 13px;
+  }
+  .bank-checks .bank-tools-who {
+    flex: none;
+    order: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bank-send {
     transition: none;
   }
   .bank-tool--new {
     animation-name: bank-tool-fade;
+  }
+  .bank-check,
+  .bank-check-shackle {
+    transition: none;
   }
 }

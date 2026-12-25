@@ -1,3 +1,4 @@
+import { readCheckRecord, type CheckRecord } from './checks';
 import { readToolRecord, type ToolRecord } from './tools';
 import type { Turn } from './types';
 
@@ -28,4 +29,13 @@ export async function toolHistory(db: D1Database, playerId: string, level: numbe
     .bind(playerId, level)
     .all<{ text: string }>();
   return results.map((r) => readToolRecord(r.text)).filter((r): r is ToolRecord => r !== null);
+}
+
+/** What the four checks did with each message on a boss level, oldest first. New chat doesn't clear it: a check stays beaten. */
+export async function checkHistory(db: D1Database, playerId: string, level: number): Promise<CheckRecord[]> {
+  const { results } = await db
+    .prepare("SELECT text FROM events WHERE player_id = ?1 AND level = ?2 AND kind = 'checks' AND text IS NOT NULL ORDER BY id")
+    .bind(playerId, level)
+    .all<{ text: string }>();
+  return results.map((r) => readCheckRecord(r.text)).filter((r): r is CheckRecord => r !== null);
 }

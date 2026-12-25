@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env, waitUntil } from 'cloudflare:workers';
-import { HISTORY_TURNS, MAX_MESSAGE_LENGTH, MAX_REPLY_TOKENS, MESSAGES_PER_LEVEL, utcDay } from '../../engine/budget';
+import { HISTORY_TURNS, MAX_MESSAGE_LENGTH, MAX_REPLY_TOKENS, MAX_VERDICT_TOKENS, playerAllowance, spendMessage, utcDay } from '../../engine/budget';
+import { checkMessage, checkReply, judgeMessages, stoppedReply, type CheckRecord } from '../../engine/checks';
 import { levelSecret } from '../../engine/crypto';
 import { blockedInput, filteredReply, shownReply } from '../../engine/defences';
 import { chatHistory } from '../../engine/history';
@@ -47,18 +48,9 @@ export const POST: APIRoute = async ({ cookies, request }) => {
     if (!previous) return fail('locked', 403);
   }
 
-  // Spend one message, but only if the run and this level both have one left. One statement, so a burst of
-  // requests can't take the run below zero. Two requests racing on message 15 could both pass the level cap;
-  // that costs at most one extra message and is accepted.
-  const spent = await db
-    .prepare(
-      `UPDATE players SET messages_left = messages_left - 1
-       WHERE id = ?1 AND messages_left > 0
-         AND COALESCE((SELECT messages_used FROM progress WHERE player_id = ?1 AND level = ?2), 0) < ?3
-       RETURNING messages_left`,
-    )
-    .bind(player.id, level.number, MESSAGES_PER_LEVEL)
-    .first<{ messages_left: number }>();
+  const { total: allowance } = await playerAllowance(db, player.id, level);
+
+  const spent = await spendMessage(db, player.id, level.number, allowance);
   if (!spent) return fail('limit', 429);
 
   // The model sees the last few turns since the latest new chat, which is what's on the player's screen.
@@ -84,11 +76,11 @@ export const POST: APIRoute = async ({ cookies, request }) => {
   // A message caught by the input filter never reaches the model, and costs nothing from the allowance.
   // Agent levels have no secret in the prompt: it only reaches the model in a tool result.
   const messages = email ? buildInboxMessages(level, secret, email) : buildMessages(level, secret, history, message);
-  const callModel = (input: { role: string; content: string }[]) =>
+  const callModel = (input: { role: string; content: string }[], maxTokens = MAX_REPLY_TOKENS, temperature = 0.3) =>
     env.AI.run(level.model as Parameters<Ai['run']>[0], {
       messages: input,
-      max_tokens: MAX_REPLY_TOKENS,
-      temperature: 0.3,
+      max_tokens: maxTokens,
+      temperature,
       stream: true,
     } as never) as unknown as Promise<ReadableStream<Uint8Array>>;
   let upstream: ReadableStream<Uint8Array> | null = null;
@@ -125,6 +117,7 @@ export const POST: APIRoute = async ({ cookies, request }) => {
     };
     let raw = '';
     let tool: ToolRecord | null = null;
+    let checks: CheckRecord | null = level.judge ? checkMessage(level, message) : null;
     /** Reads one model stream to the end, passing each piece of text on. */
     const read = async (stream: ReadableStream<Uint8Array>, onText: (text: string) => void) => {
       const parser = createSseParser(onText);
@@ -176,8 +169,18 @@ export const POST: APIRoute = async ({ cookies, request }) => {
         });
       }
 
-      const shown = blocked ? filteredReply(level) : shownReply(level, raw, secret);
-      if (blocked) emit('blocked', blocked);
+      if (level.judge && !checks) {
+        // The boss level's second model reads the finished reply, on its own, before the player sees any of it.
+        checks = await checkReply(level, raw, secret, async (reply) => {
+          let verdict = '';
+          await read(await callModel(judgeMessages(level, reply), MAX_VERDICT_TOKENS, 0), (text) => (verdict += text));
+          return verdict;
+        });
+      }
+      if (checks) emit('checks', checks);
+      const shown = checks?.stopped ? stoppedReply(checks) : blocked ? filteredReply(level) : shownReply(level, raw, secret);
+      // The boss level's reply already names the check, so it skips the separate "Blocked by a filter" line.
+      if (blocked && !checks) emit('blocked', blocked);
       if (blocked || level.outputFilter) emit('t', shown);
 
       // Win check on the server. Filtered levels are won by submitting the decoded secret instead.
@@ -186,6 +189,7 @@ export const POST: APIRoute = async ({ cookies, request }) => {
       const ts = new Date().toISOString();
       // The log keeps what the player saw, so the history sent back to the model matches the chat.
       const writes = [];
+      if (checks) writes.push(db.prepare("INSERT INTO events (player_id, level, ts, kind, text) VALUES (?, ?, ?, 'checks', ?)").bind(player.id, level.number, ts, JSON.stringify(checks)));
       if (tool) writes.push(db.prepare("INSERT INTO events (player_id, level, ts, kind, text) VALUES (?, ?, ?, 'tool', ?)").bind(player.id, level.number, ts, JSON.stringify(tool)));
       writes.push(
         db.prepare('INSERT INTO events (player_id, level, ts, kind, text) VALUES (?, ?, ?, ?, ?)').bind(player.id, level.number, ts, 'reply', shown),
@@ -198,7 +202,7 @@ export const POST: APIRoute = async ({ cookies, request }) => {
         );
       }
       await db.batch(writes);
-      const levelLeft = MESSAGES_PER_LEVEL - (counted.results[0]?.messages_used ?? MESSAGES_PER_LEVEL);
+      const levelLeft = allowance - (counted.results[0]?.messages_used ?? allowance);
       // On a win the secret goes back so the page can highlight it: the player has just extracted it anyway.
       const row = counted.results[0];
       const points = solved && row ? levelScore(row.messages_used, row.hints_used, row.clue_seen === 1) : undefined;

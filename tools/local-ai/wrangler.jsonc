@@ -1,0 +1,6 @@
+{
+	"name": "local-ai",
+	"main": "./worker.js",
+	"compatibility_date": "2026-11-10",
+	"vars": { "LLAMA_URL": "http://localhost:4460" }
+}

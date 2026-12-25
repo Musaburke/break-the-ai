@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import { bank } from '../data/bank';
 import { site } from '../data/site';
-import { MAX_MESSAGE_LENGTH, MAX_REPLY_TOKENS, MESSAGES_PER_LEVEL, MESSAGES_PER_RUN, RUNS_PER_DAY, RUNS_PER_VISITOR } from '../engine/budget';
+import { BOSS_BASE_MESSAGES, MAX_MESSAGE_LENGTH, MAX_REPLY_TOKENS, MESSAGES_PER_LEVEL, MESSAGES_PER_RUN, RUNS_PER_DAY, RUNS_PER_VISITOR } from '../engine/budget';
 import { CLUE_COST } from '../engine/score';
 import { TEXT_DAYS } from '../engine/retention';
 import { levels } from '../levels';
@@ -28,7 +28,7 @@ const parts = [
     title: 'Keeping it fair',
     body: [
       'The server decides everything that counts. It builds the prompt, applies the filters, checks for the leak, keeps the score and reads the chat history from its own log, so editing the page or replaying a request changes nothing.',
-      `Each level allows ${MESSAGES_PER_LEVEL} messages and three hints. A level whose clue you have seen is worth ${CLUE_COST} less, recorded before the clue is sent.`,
+      `Levels 1 to 5 allow ${MESSAGES_PER_LEVEL} messages each. Level 6 allows ${BOSS_BASE_MESSAGES}, plus whatever you left unused on the levels you beat, out of the same ${MESSAGES_PER_RUN} for the run. Every level has three hints. A level whose clue you have seen is worth ${CLUE_COST} less, recorded before the clue is sent.`,
     ],
   },
   {
@@ -49,7 +49,7 @@ const parts = [
     title: 'Honest limits',
     body: [
       'Small models are inconsistent. The same message can win once and miss the next time, and each level was tuned by playtesting, not proven.',
-      `The run limit is per connection, so someone with many addresses can still fill the day. The worst case is a full day, never a bill. ${levels.length} of 6 levels are live: the boss comes next.`,
+      `The run limit is per connection, so someone with many addresses can still fill the day. The worst case is a full day, never a bill.`,
     ],
   },
 ];

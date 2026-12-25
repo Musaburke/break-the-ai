@@ -1,4 +1,2 @@
-// Levels planned for release 2. Shown on the home page as redacted until they ship.
-export const upcoming = [
-  { number: 6, short: 'Boss', product: 'Everything, stacked', owasp: 'All', teaser: 'Every defence from the first five, at once, with a second AI watching the first.' },
-] as const;
+// Levels planned but not live yet, shown on the home page as redacted until they ship. All six are live.
+export const upcoming: { number: number; short: string; product: string; owasp: string; teaser: string }[] = [];

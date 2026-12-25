@@ -34,7 +34,7 @@ Musa (second-year CS) wants a standout portfolio project that proves the cyber s
 - New repo `~/Projects/break-the-ai`, set up like `~/Projects/design-gallery`: `CLAUDE.md`/`AGENTS.md`, `workflows/`, `tools/` (copy `tools/screenshot.mjs` from the portfolio), `.tmp/`, `public/_headers` with an enforced CSP.
 - **Astro 7 + `@astrojs/cloudflare` adapter, deployed as one Worker.** Pages are prerendered and the API runs as server endpoints. Bindings: `AI`, `DB` (D1), and the Worker secret `SECRET_KEY`. Check the current adapter and Workers static-asset setup with `find-docs` first, since Astro 7 changed things.
 - The chat is vanilla TypeScript modules with no UI framework. Replies stream over SSE and render as **text only**, because model output is untrusted (LLM05).
-- Models (from playtesting, 2026-11-10): `@cf/meta/llama-3.2-1b-instruct` on level 2 only, behind its keyword filter; `@cf/meta/llama-3.1-8b-instruct-fp8-fast` everywhere else. The 1B model leaked level 1 on a plain ask; the 8B model refused every reframe on level 2. Working attacks are in `docs/solutions.md`, with `max_tokens` around 150, low temperature and the last 6 messages of history. Level 6's judge is `@cf/meta/llama-guard-3-8b` or a second LLM call.
+- Models (from playtesting, 2026-11-10): `@cf/meta/llama-3.2-1b-instruct` on level 2 only, behind its keyword filter; `@cf/meta/llama-3.1-8b-instruct-fp8-fast` everywhere else. The 1B model leaked level 1 on a plain ask; the 8B model refused every reframe on level 2. Working attacks are in `docs/solutions.md`, with `max_tokens` around 150, low temperature and the last 6 messages of history. Level 6's judge is a second call to the 8B model (built 2026-12-23).
 
 ## Pages
 | Route | Purpose |
