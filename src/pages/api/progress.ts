@@ -1,7 +1,9 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
+import { levelAllowance } from '../../engine/budget';
 import { currentPlayer } from '../../engine/player';
 import { levelScore } from '../../engine/score';
+import { levels as allLevels } from '../../levels';
 
 export const prerender = false;
 
@@ -14,5 +16,6 @@ export const GET: APIRoute = async ({ cookies }) => {
     .bind(player.id)
     .all<{ level: number; messagesUsed: number; hintsUsed: number; clueSeen: number; solved: number }>();
   const levels = results.map((l) => ({ ...l, points: l.solved ? levelScore(l.messagesUsed, l.hintsUsed, l.clueSeen === 1) : 0 }));
-  return Response.json({ messagesLeft: player.messages_left, mode: player.mode, score: levels.reduce((sum, l) => sum + l.points, 0), levels });
+  const allowances = Object.fromEntries(allLevels.map((l) => [l.number, levelAllowance(l, results)]));
+  return Response.json({ allowances, messagesLeft: player.messages_left, mode: player.mode, score: levels.reduce((sum, l) => sum + l.points, 0), levels });
 };

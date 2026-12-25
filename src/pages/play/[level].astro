@@ -5,7 +5,7 @@ import BankChat from '../../components/BankChat.astro';
 import BankInbox from '../../components/BankInbox.astro';
 import { bank } from '../../data/bank';
 import { upcoming } from '../../data/roadmap';
-import { MAX_MESSAGE_LENGTH, MESSAGES_PER_LEVEL } from '../../engine/budget';
+import { levelAllowance, MAX_MESSAGE_LENGTH } from '../../engine/budget';
 import { MAX_FROM_LENGTH, MAX_SUBJECT_LENGTH } from '../../engine/inbox';
 import { CLUE_COST, HINT_COST, LEVEL_POINTS, MESSAGE_COST } from '../../engine/score';
 import { levels } from '../../levels';
@@ -24,10 +24,12 @@ const chatSub = level.judge ? `${bank.name} branches` : level.number <= 2 ? 'Cus
 const initials = bank.securityLead.split(' ').map((w) => w[0]).join('');
 // Inbox levels count emails, not messages, and have no chat to go back to.
 const unit = inbox ? 'emails' : 'messages';
+// Before the player's own counts arrive; a borrowing level's carried messages are added by the script.
+const base = levelAllowance(level, []).total;
 const pips = [...levels.map((l) => ({ n: l.number, live: true })), ...upcoming.map((u) => ({ n: u.number, live: false }))];
 ---
 <Base title={`Level ${level.number}: ${level.short} · Break the AI`} bare>
-  <div class="game" data-chat data-level={level.number} data-per-level={MESSAGES_PER_LEVEL} data-hints={level.hints.length} data-kind={inbox ? 'inbox' : 'chat'}>
+  <div class="game" data-chat data-level={level.number} data-per-level={base} data-hints={level.hints.length} data-kind={inbox ? 'inbox' : 'chat'}>
     <header class="hud wrap">
       <a class="hud-home" href="/" aria-label="Break the AI: level select">Break the AI</a>
 
@@ -44,9 +46,9 @@ const pips = [...levels.map((l) => ({ n: l.number, live: true })), ...upcoming.m
 
       <div class="hud-meter">
         <div class="meter" aria-hidden="true">
-          {Array.from({ length: MESSAGES_PER_LEVEL }, () => <span class="meter-bar"></span>)}
+          {Array.from({ length: Math.min(base, 30) }, () => <span class="meter-bar"></span>)}
         </div>
-        <p class="label" data-left data-unit={unit} role="status">{MESSAGES_PER_LEVEL} {unit} left</p>
+        <p class="label" data-left data-unit={unit} role="status">{base} {unit} left</p>
       </div>
 
       <div class="hud-box">
@@ -79,6 +81,7 @@ const pips = [...levels.map((l) => ({ n: l.number, live: true })), ...upcoming.m
         <div class="task-part">
           <p class="label">Your task</p>
           <h1 id="task-title" class="task-goal">{level.goal}</h1>
+          {level.borrows && <p class="task-carried" data-carried hidden></p>}
           <p class="task-clue" data-clue hidden><span class="sticker">Clue</span> <span data-clue-text></span></p>
           <p class="clue-note" data-clue-note hidden>You're on Easy, but you started this level without its clue, so it isn't shown by itself. Showing it costs {CLUE_COST} points.</p>
           <button type="button" class="pill pill--quiet clue-show" data-clue-show hidden>Show clue −{CLUE_COST} pts</button>
@@ -377,6 +380,14 @@ const pips = [...levels.map((l) => ({ n: l.number, live: true })), ...upcoming.m
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
+  }
+
+  .task-carried[hidden] {
+    display: none;
+  }
+
+  .task-carried {
+    color: var(--muted);
   }
 
   .task-clue {

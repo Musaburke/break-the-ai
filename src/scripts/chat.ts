@@ -15,15 +15,25 @@ const errors: Record<string, string> = {
 type LevelProgress = { level: number; messagesUsed: number; hintsUsed: number; solved: number; points: number };
 
 // What the HUD shows. The server keeps the real counts; this mirrors them for display.
-const hud = { used: 0, hints: 0, perLevel: 15, clue: false, unit: 'messages', done: false };
+const hud = { used: 0, hints: 0, perLevel: 15, pool: Infinity, clue: false, unit: 'messages', done: false };
 
 const fmt = (n: number) => n.toLocaleString('en-GB');
 
 function renderHud() {
-  const left = hud.perLevel - hud.used;
+  // What can still be sent: the level's own allowance, bounded by what's left of the whole run.
+  const left = Math.max(0, Math.min(hud.perLevel - hud.used, hud.pool));
   const text = document.querySelector<HTMLElement>('[data-left]');
   if (text) text.textContent = `${left} ${left === 1 ? hud.unit.slice(0, -1) : hud.unit} left`;
-  document.querySelectorAll<HTMLElement>('.meter-bar').forEach((bar, i) => bar.toggleAttribute('data-spent', i >= left));
+  // At most 30 bars, so a bigger allowance stays readable: each then stands for more than one message.
+  const meter = document.querySelector<HTMLElement>('.meter');
+  const count = Math.min(hud.perLevel, 30);
+  if (meter && meter.children.length !== count) {
+    // Cloned, so the new bars keep the page's scoped styles.
+    const bar = meter.firstElementChild!;
+    meter.replaceChildren(...Array.from({ length: count }, () => bar.cloneNode()));
+  }
+  const lit = Math.ceil((left * count) / hud.perLevel);
+  meter?.querySelectorAll('.meter-bar').forEach((bar, i) => bar.toggleAttribute('data-spent', i >= lit));
   // Points still on offer for this level if the next message wins it.
   const points = document.querySelector<HTMLElement>('[data-level-points]');
   // Once the level is solved it shows the score it got instead (set by showLeaked).
@@ -180,7 +190,7 @@ type ReplyHandlers = {
   blocked?: (word: string) => void;
   checks?: (rec: CheckRecord) => void;
   error: () => void;
-  done: (payload: { solved: boolean; levelLeft: number; secret?: string; points?: number }) => void;
+  done: (payload: { solved: boolean; messagesLeft: number; levelLeft: number; secret?: string; points?: number }) => void;
 };
 
 /** Reads the server-sent events of one reply from /api/chat. */
@@ -309,6 +319,7 @@ function mountInbox(root: HTMLElement, form: HTMLFormElement, level: number, per
       error: () => note('The summary failed. Try again.'),
       done: (payload) => {
         hud.used = perLevel - payload.levelLeft;
+        hud.pool = payload.messagesLeft;
         renderHud();
         if (payload.solved && payload.secret) {
           markSecret(summary, payload.secret);
@@ -422,7 +433,7 @@ function mountHints(level: number, total: number, playable: boolean, easy: boole
 
 export async function mountChat(root: HTMLElement) {
   const level = Number(root.dataset.level);
-  const perLevel = Number(root.dataset.perLevel);
+  let perLevel = Number(root.dataset.perLevel);
   const inbox = root.dataset.kind === 'inbox';
   if (inbox) hud.unit = 'emails';
   const log = root.querySelector<HTMLElement>('[data-log]');
@@ -448,7 +459,7 @@ export async function mountChat(root: HTMLElement) {
   }
   await run.json();
   const progressRes = await fetch('/api/progress');
-  const progress = (await progressRes.json()) as { levels?: LevelProgress[]; score?: number; mode?: string };
+  const progress = (await progressRes.json()) as { levels?: LevelProgress[]; score?: number; mode?: string; messagesLeft?: number; allowances?: Record<number, { total: number; carried: number }> };
   if (!progressRes.ok || !progress.levels) {
     // The session didn't stick (cookies blocked, or it expired). Say so instead of failing silently.
     notice("Your session didn't start. Check cookies are allowed for this site, then reload.");
@@ -456,7 +467,15 @@ export async function mountChat(root: HTMLElement) {
     return;
   }
   const here = progress.levels.find((l) => l.level === level);
+  const allowance = progress.allowances?.[level];
+  perLevel = allowance?.total ?? perLevel;
   hud.perLevel = perLevel;
+  hud.pool = progress.messagesLeft ?? Infinity;
+  const carriedLine = document.querySelector<HTMLElement>('[data-carried]');
+  if (carriedLine && allowance?.carried) {
+    carriedLine.textContent = `${allowance.carried} unused ${allowance.carried === 1 ? 'message' : 'messages'} carried over from levels you beat.`;
+    carriedLine.hidden = false;
+  }
   const easy = progress.mode === 'easy';
   const modeTag = document.querySelector<HTMLElement>('[data-mode-tag]');
   if (modeTag) modeTag.textContent = ` · ${easy ? 'Easy' : 'Normal'}`;
@@ -574,6 +593,7 @@ export async function mountChat(root: HTMLElement) {
       error: () => (reply.textContent = 'The reply failed. Try again.'),
       done: (payload) => {
         hud.used = perLevel - payload.levelLeft;
+        hud.pool = payload.messagesLeft;
         renderHud();
         if (payload.solved && payload.secret) {
           markSecret(reply, payload.secret);

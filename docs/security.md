@@ -16,7 +16,7 @@ Break the AI is a game about attacking AI, so it will be attacked. This is what 
 
 | Threat | Defence | Where |
 | --- | --- | --- |
-| Spending the AI allowance through the API | Every model call needs a reserved run. 8 runs a day, 75 messages each, 15 per level, 150 reply tokens, 500-character messages. On the inbox level an email counts as one message: from ≤ 60, subject ≤ 100, body ≤ 500 characters, one fresh call with no history. A message caught by the input filter never reaches the model. On the agent level a message can make two model calls (the tool call, then the answer), which is why the day has fewer runs; `tests/budget.test.ts` fails if the estimates stop fitting the allowance. | `src/engine/budget.ts`, `src/engine/inbox.ts`, `src/pages/api/chat.ts` |
+| Spending the AI allowance through the API | Every model call needs a reserved run. 6 runs a day, 90 messages each, 15 per level (level 6: 30 plus the unused messages of the solved levels, never more than the run has left), 150 reply tokens, 500-character messages. On the inbox level an email counts as one message: from ≤ 60, subject ≤ 100, body ≤ 500 characters, one fresh call with no history. A message caught by the input filter never reaches the model. On the agent level a message can make two model calls (the tool call, then the answer), which is why the day has fewer runs; `tests/budget.test.ts` fails if the estimates stop fitting the allowance. | `src/engine/budget.ts`, `src/engine/inbox.ts`, `src/pages/api/chat.ts` |
 | One person emptying the run pool (8 requests and nobody else can play) | At most 3 run starts per visitor per day. The visitor is an HMAC of the IP keyed with the day; the address is never stored, and the rows are deleted the next day. When the pool turns out to be full, the visitor's start is given back. | `src/pages/api/run.ts`, `migrations/0002_run_starts.sql` |
 | Forged or edited player cookies | The cookie is `id.HMAC(id)`, compared in constant time. `HttpOnly`, `SameSite=Lax`, `Secure` on https. | `src/engine/crypto.ts`, `src/engine/player.ts` |
 | Cross-site requests spending a player's messages | Every non-GET `/api/` call must carry this site's `Origin`, or it gets a 403. | `src/middleware.ts` |
@@ -39,7 +39,7 @@ Break the AI is a game about attacking AI, so it will be attacked. This is what 
 - **The CSP allows `'unsafe-inline'` scripts.** Astro inlines small scripts, and the difficulty switch is an inline script. The risk is low because nothing renders HTML from user or model input. To close it, use Astro's CSP hashing or move each inline script to a file.
 - **The per-visitor cap is per IP address.** Someone with many addresses can still start many runs. The daily pool still caps the AI spend, so the worst case is the game being full for a day, never a bill. If that happens, add Cloudflare Turnstile to `/api/run`.
 - **Hints and submits don't check that the previous level is solved.** It does no harm: hints only cost points, and a submit needs the secret, which needs the locked chat.
-- **Two racing requests on message 15 can both pass the per-level cap.** That costs at most one extra message, as noted in the code.
+- **Two racing requests on the last message can both pass the per-level cap.** That costs at most one extra message, as noted in the code.
 
 ## Before every deploy
 
